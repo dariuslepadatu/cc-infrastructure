@@ -1,0 +1,17 @@
+{{- if and .Values.services.businessLogic.enabled .Values.services.businessLogic.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Values.services.businessLogic.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Values.services.businessLogic.name }}
+  endpoints:
+    - port: http
+      path: {{ .Values.services.businessLogic.metrics.path }}
+      interval: {{ .Values.services.businessLogic.metrics.interval }}
+  {{- end }}

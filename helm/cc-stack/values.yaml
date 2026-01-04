@@ -1,0 +1,143 @@
+namespace: cc
+
+global:
+  imagePullPolicy: IfNotPresent
+
+postgres:
+  image: postgres:16
+  db: mydatabase
+  user: admin
+  password: admin
+  storage: 1Gi
+  service:
+    port: 5432
+
+pgadmin:
+  image: dpage/pgadmin4:latest
+  email: admin@admin.com
+  password: admin
+  service:
+    type: NodePort
+    nodePort: 32050
+    port: 80
+
+portainer:
+  image: portainer/portainer-ce:latest
+  service:
+    type: NodePort
+    nodePort: 31000
+    port: 9000
+
+services:
+  businessLogic:
+    enabled: true
+    name: cc-business-logic
+    image: cc-business-logic:latest
+    replicas: 1
+    containerPort: 8000
+    service:
+      type: NodePort
+      nodePort: 30080
+      port: 80
+    metrics:
+      enabled: true
+      path: /actuator/prometheus
+      interval: 15s
+
+  identity:
+    enabled: true
+    name: cc-identity-service
+    image: cc-identity-service:latest
+    replicas: 1
+    containerPort: 8200
+    service:
+      type: NodePort
+      nodePort: 30200
+      port: 80
+    metrics:
+      enabled: true
+      path: /metrics
+      interval: 15s
+
+  databaseManager:
+    enabled: true
+    name: cc-database-manager
+    image: cc-database-manager:latest
+    replicas: 1
+    containerPort: 8100
+    service:
+      type: NodePort
+      nodePort: 30100
+      port: 8100
+    config:
+      DATABASE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
+      DATABASE_USER: "admin"
+      DATABASE_PASSWORD: "admin"
+    metrics:
+      enabled: false
+      path: /actuator/prometheus
+      interval: 15s
+
+  consumer:
+    enabled: true
+    name: cc-consumer
+    image: cc-consumer:latest
+    replicas: 1
+    containerPort: 8300
+    service:
+      type: NodePort
+      nodePort: 30300
+      port: 80
+    metrics:
+      enabled: true
+      path: /actuator/prometheus
+      interval: 15s
+
+keycloak:
+  enabled: true
+  image: quay.io/keycloak/keycloak:24.0.5
+  adminUser: admin
+  adminPassword: admin
+  service:
+    type: NodePort
+    nodePort: 32080
+    port: 8080
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 60
+
+kube-prometheus-stack:
+  grafana:
+    enabled: true
+    service:
+      type: NodePort
+      nodePort: 30090
+
+    # Auto-load dashboards/datasources from ConfigMaps with these labels
+    sidecar:
+      dashboards:
+        enabled: true
+        label: grafana_dashboard
+      datasources:
+        enabled: true
+        label: grafana_datasource
+
+  prometheus:
+    prometheusSpec:
+      # Allow ServiceMonitors created outside the chart's selectors
+      serviceMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelectorNilUsesHelmValues: false
+
+loki:
+  enabled: true
+  service:
+    port: 3100
+
+promtail:
+  enabled: true
+  config:
+    clients:
+      - url: http://cc-stack-loki:3100/loki/api/v1/push

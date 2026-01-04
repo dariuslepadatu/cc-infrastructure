@@ -1,0 +1,17 @@
+{{- if and .Values.services.consumer.enabled .Values.services.consumer.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Values.services.consumer.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Values.services.consumer.name }}
+  endpoints:
+    - port: http
+      path: {{ .Values.services.consumer.metrics.path }}
+      interval: {{ .Values.services.consumer.metrics.interval }}
+  {{- end }}

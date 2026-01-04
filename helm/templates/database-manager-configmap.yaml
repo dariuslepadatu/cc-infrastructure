@@ -1,0 +1,11 @@
+{{- if .Values.services.databaseManager.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.services.databaseManager.name }}-config
+  namespace: {{ .Values.namespace }}
+data:
+  {{- range $k, $v := .Values.services.databaseManager.config }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+  {{- end }}

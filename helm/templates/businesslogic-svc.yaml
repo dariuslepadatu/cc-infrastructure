@@ -1,0 +1,20 @@
+{{- if .Values.services.businessLogic.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.services.businessLogic.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.services.businessLogic.name }}
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.services.businessLogic.service.type }}
+  selector:
+    app: {{ .Values.services.businessLogic.name }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.services.businessLogic.service.port }}
+      targetPort: {{ .Values.services.businessLogic.containerPort }}
+      nodePort: {{ .Values.services.businessLogic.service.nodePort }}
+  {{- end }}

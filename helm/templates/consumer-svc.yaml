@@ -1,0 +1,20 @@
+{{- if .Values.services.consumer.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.services.consumer.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.services.consumer.name }}
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.services.consumer.service.type }}
+  selector:
+    app: {{ .Values.services.consumer.name }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.services.consumer.service.port }}
+      targetPort: {{ .Values.services.consumer.containerPort }}
+      nodePort: {{ .Values.services.consumer.service.nodePort }}
+  {{- end }}

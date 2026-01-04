@@ -1,0 +1,40 @@
+{{- if .Values.services.identity.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.services.identity.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.services.identity.name }}
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.services.identity.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Values.services.identity.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.services.identity.name }}
+    spec:
+      containers:
+        - name: app
+          image: {{ .Values.services.identity.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.services.identity.containerPort }}
+          env:
+            - name: DB_HOST
+              value: "postgres"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: {{ .Values.postgres.db | quote }}
+            - name: DB_USER
+              value: {{ .Values.postgres.user | quote }}
+            - name: DB_PASSWORD
+              value: {{ .Values.postgres.password | quote }}
+            - name: KEYCLOAK_URL
+              value: "http://keycloak:8080"
+  {{- end }}
