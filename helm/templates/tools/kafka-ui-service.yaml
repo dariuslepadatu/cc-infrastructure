@@ -1,0 +1,22 @@
+{{- if .Values.kafkaUi.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-ui
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kafka-ui
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.kafkaUi.service.type }}
+  selector:
+    app: kafka-ui
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.kafkaUi.service.port }}
+      targetPort: 8080
+      {{- if and (eq .Values.kafkaUi.service.type "NodePort") (.Values.kafkaUi.service.nodePort) }}
+      nodePort: {{ .Values.kafkaUi.service.nodePort }}
+      {{- end }}
+  {{- end }}

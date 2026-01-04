@@ -1,0 +1,17 @@
+{{- range $k, $svc := .Values.services }}
+  {{- if and $svc.enabled $svc.env }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $svc.name }}-env
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $svc.name }}
+    {{- include "cc.labels" $ | nindent 4 }}
+data:
+  {{- range $ek, $ev := $svc.env }}
+  {{ $ek }}: {{ $ev | quote }}
+  {{- end }}
+---
+{{- end }}
+  {{- end }}

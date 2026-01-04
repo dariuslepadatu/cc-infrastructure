@@ -1,34 +1,38 @@
-namespace: cc
+createNamespace: true
 
 global:
   imagePullPolicy: IfNotPresent
 
-postgres:
-  image: postgres:16
-  db: mydatabase
-  user: admin
-  password: admin
-  storage: 1Gi
-  service:
-    port: 5432
+monitoring:
+  # label used by ServiceMonitor to be picked up by Prometheus Operator
+  prometheusReleaseLabel: monitoring
 
-pgadmin:
-  image: dpage/pgadmin4:latest
-  email: admin@admin.com
-  password: admin
-  service:
-    type: NodePort
-    nodePort: 32050
-    port: 80
-
-portainer:
-  image: portainer/portainer-ce:latest
-  service:
-    type: NodePort
-    nodePort: 31000
-    port: 9000
-
+# Application microservices
 services:
+  identity:
+    enabled: true
+    name: cc-identity-service
+    image: cc-identity-service:latest
+    replicas: 1
+    containerPort: 8080
+    service:
+      type: NodePort
+      port: 8080
+      nodePort: 30010
+    metrics:
+      enabled: true
+      # flask metrics endpoint (adjust if different)
+      path: /metrics
+      interval: 15s
+    env:
+      KEYCLOAK_URL: "http://keycloak:8080"
+      KEYCLOAK_REALM: "local"
+      KEYCLOAK_CLIENT_ID: "cc-project"
+      KEYCLOAK_CLIENT_SECRET: "your-secret-hihi"
+      KEYCLOAK_ADMIN_USERNAME: "admin"
+      KEYCLOAK_ADMIN_PASSWORD: "admin"
+
+
   businessLogic:
     enabled: true
     name: cc-business-logic
@@ -37,46 +41,21 @@ services:
     containerPort: 8000
     service:
       type: NodePort
-      nodePort: 30080
-      port: 80
+      port: 8000
+      nodePort: 30020
     metrics:
       enabled: true
       path: /actuator/prometheus
       interval: 15s
-
-  identity:
-    enabled: true
-    name: cc-identity-service
-    image: cc-identity-service:latest
-    replicas: 1
-    containerPort: 8200
-    service:
-      type: NodePort
-      nodePort: 30200
-      port: 80
-    metrics:
-      enabled: true
-      path: /metrics
-      interval: 15s
-
-  databaseManager:
-    enabled: true
-    name: cc-database-manager
-    image: cc-database-manager:latest
-    replicas: 1
-    containerPort: 8100
-    service:
-      type: NodePort
-      nodePort: 30100
-      port: 8100
-    config:
-      DATABASE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
-      DATABASE_USER: "admin"
-      DATABASE_PASSWORD: "admin"
-    metrics:
-      enabled: false
-      path: /actuator/prometheus
-      interval: 15s
+    env:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: "cc-stack-kafka:9092"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
+      SPRING_DATASOURCE_USERNAME: "admin"
+      SPRING_DATASOURCE_PASSWORD: "admin"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_PROMETHEUS_ENABLED: "true"
+      MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: "/actuator"
 
   consumer:
     enabled: true
@@ -86,58 +65,130 @@ services:
     containerPort: 8300
     service:
       type: NodePort
+      port: 8300
       nodePort: 30300
-      port: 80
     metrics:
       enabled: true
       path: /actuator/prometheus
       interval: 15s
+    env:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: "cc-stack-kafka:9092"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_PROMETHEUS_ENABLED: "true"
+      MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: "/actuator"
 
-keycloak:
+  databaseManager:
+    enabled: true
+    name: cc-database-manager
+    image: cc-database-manager:latest
+    replicas: 1
+    containerPort: 8100
+    service:
+      type: NodePort
+      port: 8100
+      nodePort: 30100
+    metrics:
+      enabled: true
+      path: /actuator/prometheus
+      interval: 15s
+    env:
+      DATABASE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
+      DATABASE_USER: "admin"
+      DATABASE_PASSWORD: "admin"
+
+# Postgres (DB + PVC)
+postgres:
   enabled: true
-  image: quay.io/keycloak/keycloak:24.0.5
-  adminUser: admin
-  adminPassword: admin
+  image: postgres:16
+  storage: 1Gi
+  db: mydatabase
+  user: admin
+  password: admin
+  service:
+    port: 5432
+
+postgresExporter:
+  enabled: true
+  image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+  service:
+    port: 9187
+
+# Tooling UIs
+pgadmin:
+  enabled: true
+  image: dpage/pgadmin4:8.14
+  email: admin@admin.com
+  password: admin
   service:
     type: NodePort
-    nodePort: 32080
-    port: 8080
+    port: 80
+    nodePort: 30081
 
+portainer:
+  enabled: true
+  image: portainer/portainer-ce:2.20.3
+  service:
+    type: NodePort
+    port: 9000
+    nodePort: 30090
+
+kafkaUi:
+  enabled: true
+  image: provectuslabs/kafka-ui:latest
+  clusterName: local
+  service:
+    type: NodePort
+    port: 8080
+    nodePort: 30085
+
+# Autoscaling
 autoscaling:
   enabled: true
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 60
 
+# kube-prometheus-stack subchart
 kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      serviceMonitorSelectorNilUsesHelmValues: false
+      serviceMonitorSelector: {}
+      serviceMonitorNamespaceSelector: {}
+
   grafana:
-    enabled: true
+    adminPassword: admin
     service:
       type: NodePort
-      nodePort: 30090
-
-    # Auto-load dashboards/datasources from ConfigMaps with these labels
+      nodePort: 30030
     sidecar:
       dashboards:
         enabled: true
         label: grafana_dashboard
+        labelValue: "1"
+        searchNamespace: ALL
       datasources:
         enabled: true
         label: grafana_datasource
+        labelValue: "1"
+        searchNamespace: ALL
 
-  prometheus:
-    prometheusSpec:
-      # Allow ServiceMonitors created outside the chart's selectors
-      serviceMonitorSelectorNilUsesHelmValues: false
-      podMonitorSelectorNilUsesHelmValues: false
-
+# Loki subchart
 loki:
   enabled: true
-  service:
-    port: 3100
 
+# Promtail subchart (collect logs -> Loki)
 promtail:
   enabled: true
   config:
     clients:
       - url: http://cc-stack-loki:3100/loki/api/v1/push
+
+# Kafka subchart (Bitnami)
+kafka:
+  enabled: true
+  replicaCount: 1
+  listeners:
+    client:
+      protocol: PLAINTEXT

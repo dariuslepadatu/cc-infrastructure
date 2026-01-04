@@ -1,0 +1,24 @@
+{{- range $k, $svc := .Values.services }}
+  {{- if and $svc.enabled $svc.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $svc.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    release: {{ $.Values.monitoring.prometheusReleaseLabel | quote }}
+    {{- include "cc.labels" $ | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ $svc.name }}
+  namespaceSelector:
+    matchNames:
+      - {{ $.Release.Namespace }}
+  endpoints:
+    - port: http
+      path: {{ $svc.metrics.path }}
+      interval: {{ $svc.metrics.interval | default "15s" }}
+---
+{{- end }}
+  {{- end }}

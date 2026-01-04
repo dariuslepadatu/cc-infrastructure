@@ -1,0 +1,19 @@
+{{- if .Values.postgresExporter.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-exporter
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: postgres-exporter
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres-exporter
+  ports:
+    - name: metrics
+      protocol: TCP
+      port: {{ .Values.postgresExporter.service.port }}
+      targetPort: {{ .Values.postgresExporter.service.port }}
+  {{- end }}

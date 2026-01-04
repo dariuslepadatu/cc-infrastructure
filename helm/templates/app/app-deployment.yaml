@@ -1,0 +1,52 @@
+{{- range $k, $svc := .Values.services }}
+  {{- if $svc.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $svc.name }}
+    {{- include "cc.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $svc.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svc.name }}
+        {{- include "cc.labels" $ | nindent 8 }}
+    spec:
+      containers:
+        - name: app
+          image: {{ $svc.image }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.containerPort }}
+
+          {{- if $svc.env }}
+          envFrom:
+            - configMapRef:
+                name: {{ $svc.name }}-env
+          {{- end }}
+
+          {{- if or (eq $k "businessLogic") (eq $k "consumer") (eq $k "databaseManager") }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: {{ $svc.containerPort }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: {{ $svc.containerPort }}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          {{- end }}
+---
+{{- end }}
+  {{- end }}

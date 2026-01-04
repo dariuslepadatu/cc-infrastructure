@@ -1,0 +1,29 @@
+{{- if .Values.portainer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portainer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: portainer
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: portainer
+  template:
+    metadata:
+      labels:
+        app: portainer
+        {{- include "cc.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: portainer-sa
+      containers:
+        - name: portainer
+          image: {{ .Values.portainer.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: 9000
+  {{- end }}
