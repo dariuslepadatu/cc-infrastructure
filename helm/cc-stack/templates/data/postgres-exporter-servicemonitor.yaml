@@ -5,8 +5,7 @@ metadata:
   name: postgres-exporter
   namespace: {{ .Release.Namespace }}
   labels:
-    release: {{ $.Values.monitoring.prometheusReleaseLabel | quote }}
-    app: postgres-exporter
+    release: {{ .Values.monitoring.prometheusReleaseLabel | quote }}
     {{- include "cc.labels" . | nindent 4 }}
 spec:
   selector:

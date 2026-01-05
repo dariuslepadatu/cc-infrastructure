@@ -16,8 +16,8 @@ spec:
       protocol: TCP
       port: {{ .Values.kafkaUi.service.port }}
       targetPort: 8080
-  {{- if and (eq .Values.kafkaUi.service.type "NodePort") (.Values.kafkaUi.service.nodePort) }}
-nodePort: {{ .Values.kafkaUi.service.nodePort }}
-  {{- end }}
+      {{- if and (eq .Values.kafkaUi.service.type "NodePort") (.Values.kafkaUi.service.nodePort) }}
+      nodePort: {{ .Values.kafkaUi.service.nodePort }}
+      {{- end }}
 ---
 {{- end }}

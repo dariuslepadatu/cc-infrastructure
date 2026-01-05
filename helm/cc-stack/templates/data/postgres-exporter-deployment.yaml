@@ -27,5 +27,5 @@ spec:
               containerPort: {{ .Values.postgresExporter.service.port }}
           env:
             - name: DATA_SOURCE_NAME
-              value: "postgresql://{{ .Values.postgres.user }}:{{ .Values.postgres.password }}@postgres:{{ .Values.postgres.service.port }}/{{ .Values.postgres.db }}?sslmode=disable"
+              value: "postgresql://{{ .Values.postgres.user }}:{{ .Values.postgres.password }}@{{ .Values.dependencies.postgres.host }}:{{ .Values.dependencies.postgres.port }}/{{ .Values.postgres.db }}?sslmode=disable"
   {{- end }}

@@ -24,7 +24,7 @@ BUSINESS_IMAGE="cc-business-logic:latest"
 CONSUMER_IMAGE="cc-consumer:latest"
 
 # NodePorts exposed in values.yaml
-REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30300)
+REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30300 30011)
 
 
 # PRECHECKS
@@ -151,6 +151,7 @@ echo "Grafana   : http://localhost:30030 (admin/admin)"
 echo "pgAdmin   : http://localhost:30081"
 echo "Kafka UI  : http://localhost:30085"
 echo "Portainer : http://localhost:30090"
+echo "Keycloak  : http://localhost:30011"
 echo ""
 echo "Identity  : http://localhost:30010"
 echo "Business  : http://localhost:30020"

@@ -29,6 +29,6 @@ spec:
             - name: KAFKA_CLUSTERS_0_NAME
               value: {{ .Values.kafkaUi.clusterName | quote }}
             - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
-              value: "cc-stack-kafka:9092"
+              value: "{{ .Values.dependencies.kafka.host }}:{{ .Values.dependencies.kafka.port }}"
 ---
 {{- end }}

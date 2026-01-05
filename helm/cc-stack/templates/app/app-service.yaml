@@ -17,9 +17,9 @@ spec:
       protocol: TCP
       port: {{ $svc.service.port }}
       targetPort: {{ $svc.containerPort }}
-  {{- if and (eq $svc.service.type "NodePort") ($svc.service.nodePort) }}
-nodePort: {{ $svc.service.nodePort }}
-  {{- end }}
+      {{- if and (eq $svc.service.type "NodePort") ($svc.service.nodePort) }}
+      nodePort: {{ $svc.service.nodePort }}
+      {{- end }}
 ---
 {{- end }}
   {{- end }}

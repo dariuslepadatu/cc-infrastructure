@@ -1,0 +1,58 @@
+{{- if .Values.portainer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portainer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: portainer
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.portainer.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: portainer
+  template:
+    metadata:
+      labels:
+        app: portainer
+        {{- include "cc.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: portainer-sa
+      containers:
+        - name: portainer
+          image: {{ .Values.portainer.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy | default "IfNotPresent" }}
+
+          {{- if .Values.portainer.adminPasswordBcrypt }}
+          args:
+            - "--admin-password-file=/run/secrets/portainer_password"
+          {{- end }}
+
+          ports:
+            - name: http
+              containerPort: 9000
+
+          volumeMounts:
+            {{- if .Values.portainer.persistence.enabled }}
+            - name: portainer-data
+              mountPath: /data
+            {{- end }}
+            {{- if .Values.portainer.adminPasswordBcrypt }}
+            - name: portainer-admin
+              mountPath: /run/secrets
+              readOnly: true
+            {{- end }}
+
+      volumes:
+        {{- if .Values.portainer.persistence.enabled }}
+        - name: portainer-data
+          persistentVolumeClaim:
+            claimName: portainer-pvc
+        {{- end }}
+        {{- if .Values.portainer.adminPasswordBcrypt }}
+        - name: portainer-admin
+          secret:
+            secretName: portainer-admin
+        {{- end }}
+{{- end }}

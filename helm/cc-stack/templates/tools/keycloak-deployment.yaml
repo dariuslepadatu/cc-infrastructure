@@ -1,0 +1,77 @@
+{{- if .Values.keycloak.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.keycloak.name | default "keycloak" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: keycloak
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.keycloak.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+        {{- include "cc.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: keycloak
+          image: {{ .Values.keycloak.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy | default "IfNotPresent" }}
+
+          {{- if .Values.keycloak.command }}
+          args:
+            {{- range .Values.keycloak.command }}
+            - {{ . | quote }}
+            {{- end }}
+          {{- end }}
+
+          ports:
+            - name: {{ .Values.keycloak.ports.http.name | default "http" }}
+              containerPort: {{ .Values.keycloak.ports.http.containerPort | default 8080 }}
+            - name: {{ .Values.keycloak.ports.mgmt.name | default "mgmt" }}
+              containerPort: {{ .Values.keycloak.ports.mgmt.containerPort | default 9000 }}
+
+          {{- if .Values.keycloak.env }}
+          env:
+            {{- range $k, $v := .Values.keycloak.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+
+          {{- $startup := .Values.keycloak.probes.startup }}
+          {{- $readiness := .Values.keycloak.probes.readiness }}
+          {{- $liveness := .Values.keycloak.probes.liveness }}
+
+          startupProbe:
+            httpGet:
+              path: {{ $startup.path | default "/health/ready" }}
+              port: {{ $startup.port | default "mgmt" }}
+            initialDelaySeconds: {{ $startup.initialDelaySeconds | default 10 }}
+            failureThreshold: {{ $startup.failureThreshold | default 90 }}
+            periodSeconds: {{ $startup.periodSeconds | default 2 }}
+            timeoutSeconds: {{ $startup.timeoutSeconds | default 2 }}
+
+          readinessProbe:
+            httpGet:
+              path: {{ $readiness.path | default "/health/ready" }}
+              port: {{ $readiness.port | default "mgmt" }}
+            initialDelaySeconds: {{ $readiness.initialDelaySeconds | default 10 }}
+            periodSeconds: {{ $readiness.periodSeconds | default 10 }}
+            timeoutSeconds: {{ $readiness.timeoutSeconds | default 2 }}
+            failureThreshold: {{ $readiness.failureThreshold | default 12 }}
+
+          livenessProbe:
+            httpGet:
+              path: {{ $liveness.path | default "/health/live" }}
+              port: {{ $liveness.port | default "mgmt" }}
+            initialDelaySeconds: {{ $liveness.initialDelaySeconds | default 30 }}
+            periodSeconds: {{ $liveness.periodSeconds | default 20 }}
+            timeoutSeconds: {{ $liveness.timeoutSeconds | default 2 }}
+            failureThreshold: {{ $liveness.failureThreshold | default 6 }}
+{{- end }}

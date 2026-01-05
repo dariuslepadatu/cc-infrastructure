@@ -13,6 +13,6 @@ data:
       - name: Loki
         type: loki
         access: proxy
-        url: http://cc-stack-loki-gateway
+        url: {{ .Values.dependencies.loki.gatewayUrl | quote }}
         isDefault: false
         editable: true

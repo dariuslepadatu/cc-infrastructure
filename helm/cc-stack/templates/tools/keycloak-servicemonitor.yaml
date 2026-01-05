@@ -1,0 +1,21 @@
+{{- if and .Values.keycloak.enabled (hasKey .Values.keycloak "metrics") (.Values.keycloak.metrics.enabled | default false) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: {{ .Values.monitoring.prometheusReleaseLabel | default "cc-stack" | quote }}
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: keycloak
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  endpoints:
+    - port: {{ .Values.keycloak.metrics.port | default "mgmt" }}
+      path: {{ .Values.keycloak.metrics.path | default "/metrics" }}
+      interval: {{ .Values.keycloak.metrics.interval | default "15s" }}
+{{- end }}

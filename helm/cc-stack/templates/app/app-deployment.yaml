@@ -1,0 +1,108 @@
+{{- range $k, $svc := .Values.services }}
+  {{- if $svc.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $svc.name }}
+    {{- include "cc.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $svc.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svc.name }}
+        {{- include "cc.labels" $ | nindent 8 }}
+    spec:
+      {{- if or (eq $k "businessLogic") (eq $k "consumer") (eq $k "identity") }}
+      initContainers:
+        {{- if eq $k "identity" }}
+        - name: wait-for-keycloak
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - >
+              until nc -z {{ $.Values.keycloak.name | default "keycloak" }} {{ $.Values.keycloak.service.port | default 8080 }};
+              do echo "waiting for keycloak";
+              sleep 2;
+              done
+        {{- end }}
+
+        {{- if or (eq $k "businessLogic") (eq $k "consumer") }}
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - >
+              until nc -z {{ $.Values.dependencies.postgres.host }} {{ $.Values.dependencies.postgres.port }};
+              do echo "waiting for {{ $.Values.dependencies.postgres.host }}:{{ $.Values.dependencies.postgres.port }}";
+              sleep 2;
+              done
+        - name: wait-for-kafka
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - >
+              until nc -z {{ $.Values.dependencies.kafka.host }} {{ $.Values.dependencies.kafka.port }};
+              do echo "waiting for {{ $.Values.dependencies.kafka.host }}:{{ $.Values.dependencies.kafka.port }}";
+              sleep 2;
+              done
+        {{- end }}
+      {{- end }}
+
+      containers:
+        - name: app
+          image: {{ $svc.image }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.containerPort }}
+
+          {{- if $svc.env }}
+          envFrom:
+            - configMapRef:
+                name: {{ $svc.name }}-env
+          {{- end }}
+
+          {{- if $svc.resources }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          {{- end }}
+
+          {{- if or (eq $k "businessLogic") (eq $k "consumer") }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ $svc.containerPort }}
+            failureThreshold: 30
+            periodSeconds: 5
+
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: {{ $svc.containerPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: {{ $svc.containerPort }}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          {{- end }}
+---
+{{- end }}
+  {{- end }}

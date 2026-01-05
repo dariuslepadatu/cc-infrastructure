@@ -4,6 +4,17 @@ global:
 monitoring:
   prometheusReleaseLabel: cc-stack
 
+dependencies:
+  postgres:
+    host: postgres
+    port: 5432
+  kafka:
+    host: cc-stack-kafka
+    port: 9092
+    bootstrapServers: "cc-stack-kafka:9092"
+  loki:
+    gatewayUrl: "http://cc-stack-loki-gateway"
+
 services:
   identity:
     enabled: true
@@ -30,7 +41,7 @@ services:
       KEYCLOAK_URL: "http://keycloak:8080"
       KEYCLOAK_REALM: "local"
       KEYCLOAK_CLIENT_ID: "cc-project"
-      KEYCLOAK_CLIENT_SECRET: "your-secret-hihi"
+      KEYCLOAK_CLIENT_SECRET: "GGthJHn4MAwpeIMMNi6KpCj66F2DB2cQ"
       KEYCLOAK_ADMIN_USERNAME: "admin"
       KEYCLOAK_ADMIN_PASSWORD: "admin"
 
@@ -130,6 +141,70 @@ autoscaling:
   maxReplicas: 3
   targetCPUUtilizationPercentage: 60
 
+keycloak:
+  enabled: true
+  name: keycloak
+  image: quay.io/keycloak/keycloak:26.4.7
+  replicas: 1
+
+  ports:
+    http:
+      name: http
+      containerPort: 8080
+    mgmt:
+      name: mgmt
+      containerPort: 9000
+
+  command: ["start-dev"]
+
+  env:
+    KC_BOOTSTRAP_ADMIN_USERNAME: "admin"
+    KC_BOOTSTRAP_ADMIN_PASSWORD: "admin"
+    KC_DB: "dev-file"
+    KC_HEALTH_ENABLED: "true"
+    KC_METRICS_ENABLED: "true"
+
+  service:
+    type: NodePort
+    ports:
+      http:
+        port: 8080
+        nodePort: 30011
+      mgmt:
+        port: 9000
+
+  probes:
+    startup:
+      path: /health/ready
+      port: mgmt
+      initialDelaySeconds: 10
+      failureThreshold: 90
+      periodSeconds: 2
+      timeoutSeconds: 2
+
+    readiness:
+      path: /health/ready
+      port: mgmt
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 12
+
+    liveness:
+      path: /health/live
+      port: mgmt
+      initialDelaySeconds: 30
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 6
+
+  metrics:
+    enabled: true
+    port: mgmt
+    path: /metrics
+    interval: 15s
+
+
 postgres:
   enabled: true
   image: postgres:16
@@ -159,9 +234,11 @@ pgadmin:
 portainer:
   enabled: true
   image: portainer/portainer-ce:2.20.3
+
   persistence:
     enabled: true
     size: 1Gi
+
   service:
     type: NodePort
     port: 9000
