@@ -1,18 +1,45 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: grafana-loki-datasource
+  name: cc-dashboard
   namespace: {{ .Release.Namespace }}
   labels:
-    grafana_datasource: "1"
+    grafana_dashboard: "1"
     {{- include "cc.labels" . | nindent 4 }}
 data:
-  loki-datasource.yaml: |
-    apiVersion: 1
-    datasources:
-      - name: Loki
-        type: loki
-        access: proxy
-        url: http://cc-stack-loki:3100
-        isDefault: false
-        editable: true
+  cc-dashboard.json: |
+    {
+      "id": null,
+      "title": "CC Stack Overview",
+      "tags": ["cc", "kubernetes"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "10s",
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Pods in namespace",
+          "gridPos": { "x": 0, "y": 0, "w": 8, "h": 6 },
+          "targets": [
+            { "expr": "count(kube_pod_info{namespace=\"{{ .Release.Namespace }}\"})", "refId": "A" }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "CPU usage (namespace)",
+          "gridPos": { "x": 8, "y": 0, "w": 16, "h": 6 },
+          "targets": [
+            { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"}[5m]))", "refId": "A" }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Memory usage (namespace)",
+          "gridPos": { "x": 0, "y": 6, "w": 24, "h": 6 },
+          "targets": [
+            { "expr": "sum(container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"})", "refId": "A" }
+          ]
+        }
+      ]
+    }

@@ -1,33 +1,23 @@
-{{- if .Values.kafkaUi.enabled }}
-apiVersion: apps/v1
-kind: Deployment
+{{- if .Values.portainer.enabled }}
+apiVersion: v1
+kind: Service
 metadata:
-  name: kafka-ui
+  name: portainer
   namespace: {{ .Release.Namespace }}
   labels:
-    app: kafka-ui
+    app: portainer
     {{- include "cc.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  type: {{ .Values.portainer.service.type }}
   selector:
-    matchLabels:
-      app: kafka-ui
-  template:
-    metadata:
-      labels:
-        app: kafka-ui
-        {{- include "cc.labels" . | nindent 8 }}
-    spec:
-      containers:
-        - name: kafka-ui
-          image: {{ .Values.kafkaUi.image }}
-          imagePullPolicy: {{ .Values.global.imagePullPolicy | default "IfNotPresent" }}
-          ports:
-            - name: http
-              containerPort: 8080
-          env:
-            - name: KAFKA_CLUSTERS_0_NAME
-              value: {{ .Values.kafkaUi.clusterName | quote }}
-            - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
-              value: "cc-stack-kafka:9092"
+    app: portainer
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.portainer.service.port }}
+      targetPort: 9000
+  {{- if and (eq .Values.portainer.service.type "NodePort") (.Values.portainer.service.nodePort) }}
+nodePort: {{ .Values.portainer.service.nodePort }}
   {{- end }}
+---
+{{- end }}

@@ -1,13 +1,9 @@
-createNamespace: true
-
 global:
   imagePullPolicy: IfNotPresent
 
 monitoring:
-  # label used by ServiceMonitor to be picked up by Prometheus Operator
-  prometheusReleaseLabel: monitoring
+  prometheusReleaseLabel: cc-stack
 
-# Application microservices
 services:
   identity:
     enabled: true
@@ -21,9 +17,15 @@ services:
       nodePort: 30010
     metrics:
       enabled: true
-      # flask metrics endpoint (adjust if different)
       path: /metrics
       interval: 15s
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 300m
+        memory: 256Mi
     env:
       KEYCLOAK_URL: "http://keycloak:8080"
       KEYCLOAK_REALM: "local"
@@ -31,7 +33,6 @@ services:
       KEYCLOAK_CLIENT_SECRET: "your-secret-hihi"
       KEYCLOAK_ADMIN_USERNAME: "admin"
       KEYCLOAK_ADMIN_PASSWORD: "admin"
-
 
   businessLogic:
     enabled: true
@@ -47,15 +48,36 @@ services:
       enabled: true
       path: /actuator/prometheus
       interval: 15s
+    resources:
+      requests:
+        cpu: 150m
+        memory: 256Mi
+      limits:
+        cpu: 800m
+        memory: 768Mi
     env:
+      APP_MESSAGE: "from-env"
+      SERVER_PORT: "8000"
+
+      # Kafka
       SPRING_KAFKA_BOOTSTRAP_SERVERS: "cc-stack-kafka:9092"
+      APP_KAFKA_TOPIC: "task-events"
+
+      # Database
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
       SPRING_DATASOURCE_USERNAME: "admin"
       SPRING_DATASOURCE_PASSWORD: "admin"
+
+      # Identity service
+      IDENTITY_BASE_URL: "http://cc-identity-service:8080"
+
+      # Actuator
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus"
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
       MANAGEMENT_ENDPOINT_PROMETHEUS_ENABLED: "true"
       MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: "/actuator"
+
+
 
   consumer:
     enabled: true
@@ -71,33 +93,43 @@ services:
       enabled: true
       path: /actuator/prometheus
       interval: 15s
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 600m
+        memory: 768Mi
     env:
+      APP_MESSAGE: "from-env"
+      SERVER_PORT: "8300"
+
+      # Kafka
       SPRING_KAFKA_BOOTSTRAP_SERVERS: "cc-stack-kafka:9092"
+      SPRING_KAFKA_CONSUMER_GROUP_ID: "task-events-consumer-group"
+      SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET: "earliest"
+      APP_KAFKA_TOPIC: "task-events"
+
+      # Database
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
+      SPRING_DATASOURCE_USERNAME: "admin"
+      SPRING_DATASOURCE_PASSWORD: "admin"
+
+      # Actuator
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus"
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
       MANAGEMENT_ENDPOINT_PROMETHEUS_ENABLED: "true"
       MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: "/actuator"
 
-  databaseManager:
-    enabled: true
-    name: cc-database-manager
-    image: cc-database-manager:latest
-    replicas: 1
-    containerPort: 8100
-    service:
-      type: NodePort
-      port: 8100
-      nodePort: 30100
-    metrics:
-      enabled: true
-      path: /actuator/prometheus
-      interval: 15s
-    env:
-      DATABASE_URL: "jdbc:postgresql://postgres:5432/mydatabase"
-      DATABASE_USER: "admin"
-      DATABASE_PASSWORD: "admin"
 
-# Postgres (DB + PVC)
+autoscaling:
+  enabled: true
+  businessLogicEnabled: true
+  consumerEnabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 60
+
 postgres:
   enabled: true
   image: postgres:16
@@ -114,7 +146,6 @@ postgresExporter:
   service:
     port: 9187
 
-# Tooling UIs
 pgadmin:
   enabled: true
   image: dpage/pgadmin4:8.14
@@ -128,6 +159,9 @@ pgadmin:
 portainer:
   enabled: true
   image: portainer/portainer-ce:2.20.3
+  persistence:
+    enabled: true
+    size: 1Gi
   service:
     type: NodePort
     port: 9000
@@ -142,19 +176,13 @@ kafkaUi:
     port: 8080
     nodePort: 30085
 
-# Autoscaling
-autoscaling:
-  enabled: true
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 60
-
-# kube-prometheus-stack subchart
 kube-prometheus-stack:
   prometheus:
     prometheusSpec:
       serviceMonitorSelectorNilUsesHelmValues: false
-      serviceMonitorSelector: {}
+      serviceMonitorSelector:
+        matchLabels:
+          release: cc-stack
       serviceMonitorNamespaceSelector: {}
 
   grafana:
@@ -174,21 +202,15 @@ kube-prometheus-stack:
         labelValue: "1"
         searchNamespace: ALL
 
-# Loki subchart
 loki:
   enabled: true
-
   deploymentMode: SingleBinary
-
   loki:
     auth_enabled: false
-
     commonConfig:
       replication_factor: 1
-
     storage:
       type: filesystem
-
     schemaConfig:
       configs:
         - from: 2024-01-01
@@ -198,11 +220,8 @@ loki:
           index:
             prefix: index_
             period: 24h
-
   singleBinary:
     replicas: 1
-
-  # ensure scalable components are not used
   read:
     replicas: 0
   write:
@@ -210,23 +229,8 @@ loki:
   backend:
     replicas: 0
 
-
-# Promtail subchart (collect logs -> Loki)
 promtail:
   enabled: true
-
-  initContainers:
-    - name: init-sysctl
-      image: busybox
-      command:
-        - sh
-        - -c
-        - |
-          sysctl -w fs.inotify.max_user_instances=2048
-          sysctl -w fs.inotify.max_user_watches=524288
-      securityContext:
-        privileged: true
-
   resources:
     limits:
       cpu: 200m
@@ -234,33 +238,26 @@ promtail:
     requests:
       cpu: 100m
       memory: 128Mi
-
   config:
     file: |
       server:
         http_listen_port: 3101
         log_level: info
-
       positions:
         filename: /run/promtail/positions.yaml
-
       clients:
         - url: http://cc-stack-loki-gateway/loki/api/v1/push
-
       limits_config:
         readline_rate: 1000
-
       scrape_configs:
         - job_name: kubernetes-pods-cc-apps
           kubernetes_sd_configs:
             - role: pod
               namespaces:
                 names:
-                  - cc
-      
+                  - {{ .Release.Namespace }}
           pipeline_stages:
             - docker: {}
-
           relabel_configs:
             - action: replace
               source_labels: [__meta_kubernetes_namespace]
@@ -277,24 +274,19 @@ promtail:
               source_labels: [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
               target_label: __path__
 
-# Kafka subchart (Bitnami)
 kafka:
   enabled: true
   replicaCount: 1
   kraft:
     enabled: true
-
   zookeeper:
     enabled: false
-
   image:
     repository: bitnamilegacy/kafka
     tag: 4.0.0-debian-12-r10
     pullPolicy: IfNotPresent
-
   listeners:
     client:
       protocol: PLAINTEXT
     controller:
       protocol: PLAINTEXT
-

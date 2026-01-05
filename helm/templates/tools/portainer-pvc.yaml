@@ -1,0 +1,16 @@
+{{- if and .Values.portainer.enabled .Values.portainer.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: portainer-pvc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: portainer
+    {{- include "cc.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.portainer.persistence.size | quote }}
+---
+{{- end }}

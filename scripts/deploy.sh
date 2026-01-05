@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+
 # CONFIG
 NAMESPACE="${NAMESPACE:-cc}"
 RELEASE="${RELEASE:-cc-stack}"
@@ -12,98 +13,82 @@ KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-cc}"
 BUILD_IMAGES="${BUILD_IMAGES:-0}"
 LOAD_KIND_IMAGES="${LOAD_KIND_IMAGES:-0}"
 
-SERVICES_DIR="${SERVICES_DIR:-../}"
+# REPO LOCATIONS
+IDENTITY_REPO_DIR="${IDENTITY_REPO_DIR:?Set IDENTITY_REPO_DIR}"
+BUSINESS_REPO_DIR="${BUSINESS_REPO_DIR:?Set BUSINESS_REPO_DIR}"
+CONSUMER_REPO_DIR="${CONSUMER_REPO_DIR:?Set CONSUMER_REPO_DIR}"
 
-IMAGES=(
-  "cc-identity-service"
-  "cc-business-logic"
-  "cc-consumer"
-  "cc-database-manager"
-)
+# IMAGE TAGS
+IDENTITY_IMAGE="cc-identity-service:latest"
+BUSINESS_IMAGE="cc-business-logic:latest"
+CONSUMER_IMAGE="cc-consumer:latest"
 
-# Ports we expect to be reachable on localhost when using Kind
-REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30100 30300)
+# NodePorts exposed in values.yaml
+REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30300)
+
 
 # PRECHECKS
-for cmd in kubectl helm; do
+for cmd in kubectl helm docker; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: missing $cmd"; exit 1; }
 done
 
 if [ "$USE_KIND" = "1" ]; then
-  for cmd in docker kind; do
-    command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: missing $cmd"; exit 1; }
-  done
+  command -v kind >/dev/null 2>&1 || { echo "ERROR: missing kind"; exit 1; }
 fi
 
+echo "kubectl context: $(kubectl config current-context 2>/dev/null || echo '<none>')"
+
+
+# KIND HELPERS
+
 kind_control_plane_container() {
-  # Kind names the node container: <cluster-name>-control-plane
   echo "${KIND_CLUSTER_NAME}-control-plane"
 }
 
 kind_ports_mapped_ok() {
   local container
   container="$(kind_control_plane_container)"
-
-  # If container doesn't exist yet, mappings are not OK
-  if ! docker inspect "$container" >/dev/null 2>&1; then
-    return 1
-  fi
-
-  # Check each required host port is published by the container
+  docker inspect "$container" >/dev/null 2>&1 || return 1
   for p in "${REQUIRED_HOST_PORTS[@]}"; do
-    # docker port returns non-zero if not published
-    if ! docker port "$container" "$p/tcp" >/dev/null 2>&1; then
-      return 1
-    fi
+    docker port "$container" "$p/tcp" >/dev/null 2>&1 || return 1
   done
   return 0
 }
 
 create_kind_cluster_with_mappings() {
+  echo "Creating kind cluster '$KIND_CLUSTER_NAME' with NodePort mappings..."
   cat <<EOF | kind create cluster --name "$KIND_CLUSTER_NAME" --config=-
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
 - role: control-plane
   extraPortMappings:
-  - containerPort: 30030
-    hostPort: 30030
-  - containerPort: 30081
-    hostPort: 30081
-  - containerPort: 30085
-    hostPort: 30085
-  - containerPort: 30090
-    hostPort: 30090
-  - containerPort: 30010
-    hostPort: 30010
-  - containerPort: 30020
-    hostPort: 30020
-  - containerPort: 30100
-    hostPort: 30100
-  - containerPort: 30300
-    hostPort: 30300
+$(for p in "${REQUIRED_HOST_PORTS[@]}"; do
+    cat <<EOM
+  - containerPort: ${p}
+    hostPort: ${p}
+    protocol: TCP
+EOM
+  done)
 EOF
 }
 
-# KIND (optional) - ensure mappings exist
+
+# KIND SETUP
 if [ "$USE_KIND" = "1" ]; then
   if kind get clusters | grep -qx "$KIND_CLUSTER_NAME"; then
-    # cluster exists; ensure mappings are present
     if ! kind_ports_mapped_ok; then
-      echo "Kind cluster '$KIND_CLUSTER_NAME' exists but required port mappings are missing."
-      echo "Recreating Kind cluster to enable localhost NodePorts (this will DELETE the existing kind cluster)."
       kind delete cluster --name "$KIND_CLUSTER_NAME"
       create_kind_cluster_with_mappings
     fi
   else
     create_kind_cluster_with_mappings
   fi
-
-  # Ensure kubectl context points to this kind cluster
-  kubectl config use-context "kind-${KIND_CLUSTER_NAME}" >/dev/null 2>&1 || true
+  kubectl config use-context "kind-${KIND_CLUSTER_NAME}" >/dev/null
 fi
 
-# METRICS SERVER (for HPA)
+
+# METRICS SERVER (HPA)
 if ! kubectl get deploy metrics-server -n kube-system >/dev/null 2>&1; then
   kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
   kubectl -n kube-system patch deployment metrics-server \
@@ -114,45 +99,61 @@ if ! kubectl get deploy metrics-server -n kube-system >/dev/null 2>&1; then
     ]' || true
 fi
 
-# BUILD IMAGES (optional)
+kubectl -n kube-system rollout status deploy/metrics-server --timeout=120s >/dev/null 2>&1 || true
+
+
+# BUILD IMAGES
+build_image() {
+  local repo="$1"
+  local image="$2"
+
+  echo "Building $image from $repo"
+  docker build -t "$image" "$repo"
+}
+
 if [ "$BUILD_IMAGES" = "1" ]; then
-  for img in "${IMAGES[@]}"; do
-    if [ -f "${SERVICES_DIR}/${img}/Dockerfile" ]; then
-      echo "Building ${img}:latest"
-      docker build -t "${img}:latest" "${SERVICES_DIR}/${img}"
-    else
-      echo "WARN: ${SERVICES_DIR}/${img}/Dockerfile not found, skipping ${img}"
-    fi
-  done
+  build_image "$IDENTITY_REPO_DIR" "$IDENTITY_IMAGE"
+  build_image "$BUSINESS_REPO_DIR" "$BUSINESS_IMAGE"
+  build_image "$CONSUMER_REPO_DIR" "$CONSUMER_IMAGE"
 fi
 
-# LOAD IMAGES INTO KIND (optional)
+
+# LOAD IMAGES INTO KIND
+load_image() {
+  local image="$1"
+  kind load docker-image "$image" --name "$KIND_CLUSTER_NAME"
+}
+
 if [ "$USE_KIND" = "1" ] && [ "$LOAD_KIND_IMAGES" = "1" ]; then
-  for img in "${IMAGES[@]}"; do
-    if docker image inspect "${img}:latest" >/dev/null 2>&1; then
-      echo "Loading ${img}:latest into kind/${KIND_CLUSTER_NAME}"
-      kind load docker-image "${img}:latest" --name "$KIND_CLUSTER_NAME"
-    else
-      echo "WARN: image ${img}:latest not found locally, skipping kind load"
-    fi
-  done
+  load_image "$IDENTITY_IMAGE"
+  load_image "$BUSINESS_IMAGE"
+  load_image "$CONSUMER_IMAGE"
 fi
 
-# HELM (repos + deps + deploy)
+# HELM DEPLOY
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
 helm repo add grafana https://grafana.github.io/helm-charts >/dev/null 2>&1 || true
 helm repo add bitnami https://charts.bitnami.com/bitnami >/dev/null 2>&1 || true
 helm repo update >/dev/null
 
 pushd "$CHART_DIR" >/dev/null
-helm dependency update
+helm dependency update >/dev/null
 helm upgrade --install "$RELEASE" . -n "$NAMESPACE" --create-namespace
 popd >/dev/null
 
+
+# OUTPUT
+
 echo ""
-echo "Done."
-echo "Namespace: $NAMESPACE"
+echo "DEPLOY COMPLETE"
+echo ""
 echo "Grafana   : http://localhost:30030 (admin/admin)"
 echo "pgAdmin   : http://localhost:30081"
 echo "Kafka UI  : http://localhost:30085"
 echo "Portainer : http://localhost:30090"
+echo ""
+echo "Identity  : http://localhost:30010"
+echo "Business  : http://localhost:30020"
+echo "Consumer  : http://localhost:30300"
+echo ""
+echo "kubectl get pods -n $NAMESPACE"

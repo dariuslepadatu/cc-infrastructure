@@ -26,4 +26,14 @@ spec:
           ports:
             - name: http
               containerPort: 9000
+  {{- if and .Values.portainer.persistence.enabled }}
+volumeMounts:
+  - name: portainer-data
+    mountPath: /data
+volumes:
+  - name: portainer-data
+    persistentVolumeClaim:
+      claimName: portainer-pvc
   {{- end }}
+---
+{{- end }}

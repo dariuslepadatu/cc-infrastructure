@@ -7,6 +7,7 @@ metadata:
   namespace: {{ $.Release.Namespace }}
   labels:
     release: {{ $.Values.monitoring.prometheusReleaseLabel | quote }}
+    app: {{ $svc.name }}
     {{- include "cc.labels" $ | nindent 4 }}
 spec:
   selector:
