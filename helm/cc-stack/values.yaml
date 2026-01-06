@@ -44,6 +44,10 @@ services:
       KEYCLOAK_CLIENT_SECRET: ""
       KEYCLOAK_ADMIN_USERNAME: "admin"
       KEYCLOAK_ADMIN_PASSWORD: "admin"
+      USER_TOKEN_URL: "http://keycloak:8080/realms/local/protocol/openid-connect/token"
+      INTROSPECT_URL: "http://keycloak:8080/realms/local/protocol/openid-connect/token/introspect"
+      ADMIN_TOKEN_URL: "http://keycloak:8080/realms/master/protocol/openid-connect/token"
+      USER_URL: "http://keycloak:8080/admin/realms/local/users"
 
   businessLogic:
     enabled: true
