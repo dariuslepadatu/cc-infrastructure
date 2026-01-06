@@ -10,36 +10,161 @@ data:
   cc-dashboard.json: |
     {
       "id": null,
-      "title": "CC Stack Overview",
-      "tags": ["cc", "kubernetes"],
+      "title": "CC Stack Overview (Prometheus + Loki)",
+      "tags": ["cc", "kubernetes", "prometheus", "loki"],
       "timezone": "browser",
       "schemaVersion": 38,
       "version": 1,
       "refresh": "10s",
+      "templating": {
+        "list": [
+          {
+            "name": "service",
+            "type": "query",
+            "datasource": "Loki",
+            "refresh": 1,
+            "query": "label_values(service_name)",
+            "multi": true,
+            "includeAll": true,
+            "allValue": ".*"
+          },
+          {
+            "name": "job",
+            "type": "query",
+            "datasource": "Prometheus",
+            "refresh": 1,
+            "query": "label_values(up{namespace=\"{{ .Release.Namespace }}\"}, job)",
+            "multi": false,
+            "includeAll": false
+          }
+        ]
+      },
       "panels": [
         {
           "type": "stat",
           "title": "Pods in namespace",
-          "gridPos": { "x": 0, "y": 0, "w": 8, "h": 6 },
+          "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
           "targets": [
             { "expr": "count(kube_pod_info{namespace=\"{{ .Release.Namespace }}\"})", "refId": "A" }
-          ]
+          ],
+          "datasource": "Prometheus"
+        },
+        {
+          "type": "stat",
+          "title": "Targets UP (namespace)",
+          "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+          "targets": [
+            { "expr": "sum(up{namespace=\"{{ .Release.Namespace }}\"})", "refId": "A" }
+          ],
+          "datasource": "Prometheus"
+        },
+        {
+          "type": "stat",
+          "title": "Selected job UP",
+          "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+          "targets": [
+            { "expr": "max(up{namespace=\"{{ .Release.Namespace }}\", job=\"$job\"})", "refId": "A" }
+          ],
+          "datasource": "Prometheus"
         },
         {
           "type": "timeseries",
           "title": "CPU usage (namespace)",
-          "gridPos": { "x": 8, "y": 0, "w": 16, "h": 6 },
+          "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
           "targets": [
-            { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"}[5m]))", "refId": "A" }
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"}[5m]))",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
+        },
+
+        {
+          "type": "logs",
+          "title": "Logs (Loki) - $service",
+          "gridPos": { "x": 0, "y": 4, "w": 24, "h": 8 },
+          "targets": [
+            {
+              "datasource": "Loki",
+              "expr": "{namespace=\"{{ .Release.Namespace }}\", service_name=~\"${service:regex}\"}"
+            }
           ]
+        },
+
+        {
+          "type": "timeseries",
+          "title": "CPU usage (selected service)",
+          "gridPos": { "x": 0, "y": 12, "w": 12, "h": 6 },
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"(${service:regex}).*\", container!=\"\", image!=\"\"}[5m]))",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
         },
         {
           "type": "timeseries",
-          "title": "Memory usage (namespace)",
-          "gridPos": { "x": 0, "y": 6, "w": 24, "h": 6 },
+          "title": "Memory usage (selected service)",
+          "gridPos": { "x": 12, "y": 12, "w": 12, "h": 6 },
           "targets": [
-            { "expr": "sum(container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"})", "refId": "A" }
-          ]
+            {
+              "expr": "sum(container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", pod=~\"(${service:regex}).*\", container!=\"\", image!=\"\"})",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
+        },
+
+        {
+          "type": "timeseries",
+          "title": "Memory usage (namespace)",
+          "gridPos": { "x": 0, "y": 18, "w": 12, "h": 6 },
+          "targets": [
+            {
+              "expr": "sum(container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", container!=\"\", image!=\"\"})",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
+        },
+        {
+          "type": "timeseries",
+          "title": "Pod uptime (seconds) - selected service",
+          "gridPos": { "x": 12, "y": 18, "w": 12, "h": 6 },
+          "targets": [
+            {
+              "expr": "max(time() - kube_pod_start_time{namespace=\"{{ .Release.Namespace }}\", pod=~\"(${service:regex}).*\"})",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
+        },
+
+        {
+          "type": "timeseries",
+          "title": "Spring Actuator: JVM memory used (selected job)",
+          "gridPos": { "x": 0, "y": 24, "w": 12, "h": 6 },
+          "targets": [
+            {
+              "expr": "sum(jvm_memory_used_bytes{namespace=\"{{ .Release.Namespace }}\", job=\"$job\"})",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
+        },
+        {
+          "type": "timeseries",
+          "title": "Spring Actuator: process uptime (selected job)",
+          "gridPos": { "x": 12, "y": 24, "w": 12, "h": 6 },
+          "targets": [
+            {
+              "expr": "max(process_uptime_seconds{namespace=\"{{ .Release.Namespace }}\", job=\"$job\"})",
+              "refId": "A"
+            }
+          ],
+          "datasource": "Prometheus"
         }
       ]
     }
