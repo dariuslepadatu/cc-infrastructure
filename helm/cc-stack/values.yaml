@@ -21,10 +21,10 @@ services:
     name: cc-identity-service
     image: cc-identity-service:latest
     replicas: 1
-    containerPort: 8080
+    containerPort: 8200
     service:
       type: NodePort
-      port: 8080
+      port: 8200
       nodePort: 30010
     metrics:
       enabled: true
@@ -41,7 +41,7 @@ services:
       KEYCLOAK_URL: "http://keycloak:8080"
       KEYCLOAK_REALM: "local"
       KEYCLOAK_CLIENT_ID: "cc-project"
-      KEYCLOAK_CLIENT_SECRET: "GGthJHn4MAwpeIMMNi6KpCj66F2DB2cQ"
+      KEYCLOAK_CLIENT_SECRET: ""
       KEYCLOAK_ADMIN_USERNAME: "admin"
       KEYCLOAK_ADMIN_PASSWORD: "admin"
 
@@ -80,7 +80,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: "admin"
 
       # Identity service
-      IDENTITY_BASE_URL: "http://cc-identity-service:8080"
+      IDENTITY_BASE_URL: "http://cc-identity-service:8200"
 
       # Actuator
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus"
@@ -133,6 +133,26 @@ services:
       MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: "/actuator"
 
 
+  frontend:
+    enabled: true
+    name: cc-frontend
+    image: cc-frontend:latest
+    replicas: 1
+    containerPort: 80
+    service:
+      type: NodePort
+      port: 80
+      nodePort: 30040
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+
+
+
 autoscaling:
   enabled: true
   businessLogicEnabled: true
@@ -166,12 +186,8 @@ keycloak:
 
   service:
     type: NodePort
-    ports:
-      http:
-        port: 8080
-        nodePort: 30011
-      mgmt:
-        port: 9000
+    port: 8080
+    nodePort: 30011
 
   probes:
     startup:

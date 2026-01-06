@@ -1,5 +1,5 @@
 {{- range $k, $svc := .Values.services }}
-  {{- if and $svc.enabled $svc.metrics.enabled }}
+{{- if and $svc.enabled (hasKey $svc "metrics") ($svc.metrics.enabled | default false) }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -21,4 +21,4 @@ spec:
       interval: {{ $svc.metrics.interval | default "15s" }}
 ---
 {{- end }}
-  {{- end }}
+{{- end }}

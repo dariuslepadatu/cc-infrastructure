@@ -17,14 +17,17 @@ LOAD_KIND_IMAGES="${LOAD_KIND_IMAGES:-0}"
 IDENTITY_REPO_DIR="${IDENTITY_REPO_DIR:?Set IDENTITY_REPO_DIR}"
 BUSINESS_REPO_DIR="${BUSINESS_REPO_DIR:?Set BUSINESS_REPO_DIR}"
 CONSUMER_REPO_DIR="${CONSUMER_REPO_DIR:?Set CONSUMER_REPO_DIR}"
+FRONTEND_REPO_DIR="${FRONTEND_REPO_DIR:?Set FRONTEND_REPO_DIR}"
+
 
 # IMAGE TAGS
 IDENTITY_IMAGE="cc-identity-service:latest"
 BUSINESS_IMAGE="cc-business-logic:latest"
 CONSUMER_IMAGE="cc-consumer:latest"
+FRONTEND_IMAGE="cc-frontend:latest"
 
 # NodePorts exposed in values.yaml
-REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30300 30011)
+REQUIRED_HOST_PORTS=(30030 30081 30085 30090 30010 30020 30300 30011 30040)
 
 
 # PRECHECKS
@@ -115,6 +118,7 @@ if [ "$BUILD_IMAGES" = "1" ]; then
   build_image "$IDENTITY_REPO_DIR" "$IDENTITY_IMAGE"
   build_image "$BUSINESS_REPO_DIR" "$BUSINESS_IMAGE"
   build_image "$CONSUMER_REPO_DIR" "$CONSUMER_IMAGE"
+  build_image "$FRONTEND_REPO_DIR" "$FRONTEND_IMAGE"
 fi
 
 
@@ -128,6 +132,7 @@ if [ "$USE_KIND" = "1" ] && [ "$LOAD_KIND_IMAGES" = "1" ]; then
   load_image "$IDENTITY_IMAGE"
   load_image "$BUSINESS_IMAGE"
   load_image "$CONSUMER_IMAGE"
+  load_image "$FRONTEND_IMAGE"
 fi
 
 # HELM DEPLOY
@@ -147,6 +152,7 @@ popd >/dev/null
 echo ""
 echo "DEPLOY COMPLETE"
 echo ""
+echo "Frontend  : http://localhost:30040"
 echo "Grafana   : http://localhost:30030 (admin/admin)"
 echo "pgAdmin   : http://localhost:30081"
 echo "Kafka UI  : http://localhost:30085"
