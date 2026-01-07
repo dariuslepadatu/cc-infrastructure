@@ -1,49 +1,58 @@
-{{- if and .Values.autoscaling.enabled .Values.autoscaling.businessLogicEnabled .Values.services.businessLogic.enabled }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ .Values.services.businessLogic.name }}-hpa
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "cc.labels" . | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ .Values.services.businessLogic.name }}
-  minReplicas: {{ .Values.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
----
-{{- end }}
+{{- $as := $.Values.autoscaling | default dict -}}
+{{- $asEnabled := (get $as "enabled") | default true -}}
 
-  {{- if and .Values.autoscaling.enabled .Values.autoscaling.consumerEnabled .Values.services.consumer.enabled }}
+{{- $defaults := (get $as "defaults") | default dict -}}
+{{- $defaultMin := (get $defaults "minReplicas") | default 1 -}}
+{{- $defaultMax := (get $defaults "maxReplicas") | default 3 -}}
+{{- $defaultCPU := (get $defaults "targetCPUUtilizationPercentage") | default 60 -}}
+
+{{- $behavior := (get $defaults "behavior") | default dict -}}
+{{- $scaleDownStab := (get $behavior "scaleDownStabilizationSeconds") | default 120 -}}
+{{- $scaleUpPercent := (get $behavior "scaleUpPercentPerMinute") | default 100 -}}
+{{- $scaleDownPercent := (get $behavior "scaleDownPercentPerMinute") | default 50 -}}
+
+{{- range $k, $svc := $.Values.services }}
+  {{- $svcAs := ($svc.autoscaling | default dict) -}}
+  {{- $svcAsEnabled := (get $svcAs "enabled") | default false -}}
+
+  {{- if and $asEnabled ($svc.enabled | default false) $svcAsEnabled }}
+    {{- if and $svc.resources $svc.resources.requests $svc.resources.requests.cpu }}
+
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ .Values.services.consumer.name }}-hpa
-  namespace: {{ .Release.Namespace }}
+  name: {{ $svc.name }}-hpa
+  namespace: {{ $.Release.Namespace }}
   labels:
-    {{- include "cc.labels" . | nindent 4 }}
+    {{- include "cc.labels" $ | nindent 4 }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ .Values.services.consumer.name }}
-  minReplicas: {{ .Values.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+    name: {{ $svc.name }}
+  minReplicas: {{ (get $svcAs "minReplicas") | default $defaultMin }}
+  maxReplicas: {{ (get $svcAs "maxReplicas") | default $defaultMax }}
   metrics:
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
+          averageUtilization: {{ (get $svcAs "targetCPUUtilizationPercentage") | default $defaultCPU }}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: {{ $scaleUpPercent }}
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: {{ $scaleDownStab }}
+      policies:
+        - type: Percent
+          value: {{ $scaleDownPercent }}
+          periodSeconds: 60
 ---
+    {{- end }}
+  {{- end }}
 {{- end }}

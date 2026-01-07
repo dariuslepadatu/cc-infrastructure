@@ -41,7 +41,7 @@ services:
       KEYCLOAK_URL: "http://keycloak:8080"
       KEYCLOAK_REALM: "local"
       KEYCLOAK_CLIENT_ID: "cc-project"
-      KEYCLOAK_CLIENT_SECRET: ""
+      KEYCLOAK_CLIENT_SECRET: "kitty's secret"
       KEYCLOAK_ADMIN_USERNAME: "admin"
       KEYCLOAK_ADMIN_PASSWORD: "admin"
       USER_TOKEN_URL: "http://keycloak:8080/realms/local/protocol/openid-connect/token"
@@ -70,6 +70,8 @@ services:
       limits:
         cpu: 800m
         memory: 768Mi
+    autoscaling:
+      enabled: true
     env:
       APP_MESSAGE: "from-env"
       SERVER_PORT: "8000"
@@ -115,6 +117,8 @@ services:
       limits:
         cpu: 600m
         memory: 768Mi
+    autoscaling:
+      enabled: false
     env:
       APP_MESSAGE: "from-env"
       SERVER_PORT: "8300"
@@ -159,11 +163,15 @@ services:
 
 autoscaling:
   enabled: true
-  businessLogicEnabled: true
-  consumerEnabled: false
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 60
+  defaults:
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 60
+    behavior:
+      scaleDownStabilizationSeconds: 120
+      scaleUpPercentPerMinute: 100
+      scaleDownPercentPerMinute: 50
+
 
 keycloak:
   enabled: true
