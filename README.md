@@ -35,7 +35,7 @@ Această aplicație este un **sistem de task management (similar Jira)**, constr
 
 * Aplicația și infrastructura sunt instalate printr-un **singur chart Helm**
 * Configurația este centralizată în `values.yaml` (imagini, porturi, resurse, replici, autoscaling)
-* Microserviciile sunt generate automat din configurație comună, fiecare serviciu având create Deployment, Service, ConfigMap și, unde e activat, ServiceMonitor
+* Microserviciile sunt generate automat din configurație comună, fiecare serviciu având asociate Deployment, Service, ConfigMap și, unde e activat, ServiceMonitor
 * Infrastructura include bază de date cu stocare persistentă, interfață de administrare a bazei de date, utilitar grafic pentru administrarea clusterului și un sistem complet de monitorizare
 * Este disponibil un **mecanism de autoscaling CPU-based**, care scalează automat serviciile configurate în funcție de consumul de resurse
 
@@ -58,7 +58,7 @@ docker build -t <nume-imagine> .
 Aplicația se instalează sau se actualizează în cluster folosind Helm:
 
 ```bash
-helm upgrade --install cc ./helm/cc-stack -n cc --create-namespace
+helm upgrade --install cc-stack ./helm/cc-stack -n cc --create-namespace
 ```
 
 ---
@@ -117,8 +117,7 @@ Aceste capturi demonstrează persistența datelor și salvarea informațiilor di
 ---
 
 ### Kafka – comunicare asincronă
-Captura de mai jos prezintă evenimentele Kafka generate de Business Logic și consumate de Consumer pentru procesare și stocare.
-#### Kafka UI – evenimente generate la crearea și modificarea task-urilor
+Captura de mai jos prezintă evenimentele Kafka produse de Business Logic la crearea sau modificarea task-urilor și consumate de Consumer, unde sunt procesate și salvate pentru tracking.
 ![Kafka – task events](screenshots/kafka-task-events.png)
 
 ---
